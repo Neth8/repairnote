@@ -15,7 +15,6 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
   const margin = 42;
   const contentWidth = pageWidth - margin * 2;
 
-  // Palette: Crisp Corporate Navy + Slate + Muted Teal Accent
   const navy = [15, 23, 42];
   const slate = [71, 85, 105];
   const lightBg = [248, 250, 252];
@@ -23,11 +22,9 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
   const accentBlue = [2, 132, 199];
   const dangerRed = [185, 28, 28];
 
-  // Top Accent Bar
   doc.setFillColor(...navy);
   doc.rect(0, 0, pageWidth, 8, 'F');
 
-  // Company Identity (Left)
   let y = 38;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
@@ -40,7 +37,6 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
   doc.text('Outsourced Hardware Service & Repair Division', margin, y + 15);
   doc.text('Document Type: Official Customer Service Invoice', margin, y + 28);
 
-  // Invoice / Job Metadata Block (Right)
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(15);
   doc.setTextColor(...accentBlue);
@@ -52,19 +48,16 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
   doc.text(`Issued Date: ${new Date().toLocaleDateString()}`, pageWidth - margin, y + 15, { align: 'right' });
   doc.text(`Logged Date: ${new Date(job.created_at).toLocaleDateString()}`, pageWidth - margin, y + 28, { align: 'right' });
 
-  // Divider Line
   y += 42;
   doc.setDrawColor(...borderGray);
   doc.setLineWidth(1);
   doc.line(margin, y, pageWidth - margin, y);
 
-  // Two-Column Summary Cards (Customer Info | Device & Status Info)
   y += 16;
   const cardGap = 14;
   const cardWidth = (contentWidth - cardGap) / 2;
   const cardHeight = 84;
 
-  // Left Card: Customer & Submission
   doc.setFillColor(...lightBg);
   doc.setDrawColor(...borderGray);
   doc.setLineWidth(0.75);
@@ -85,7 +78,6 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
   doc.text(`Logged By: ${job.submitted_by || '-'}`, margin + 12, y + 51);
   doc.text(`Est. Return Date: ${job.estimated_return_date || 'To be confirmed'}`, margin + 12, y + 66);
 
-  // Right Card: Device Specification & Serial
   const rightX = margin + cardWidth + cardGap;
   doc.setFillColor(...lightBg);
   doc.roundedRect(rightX, y, cardWidth, cardHeight, 4, 4, 'FD');
@@ -107,7 +99,6 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
 
   y += cardHeight + 18;
 
-  // Fault & Service Assessment Table
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...navy);
@@ -137,7 +128,6 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
 
   y = doc.lastAutoTable.finalY + 18;
 
-  // Accessories & Return Accountability Table
   const accessories = Array.isArray(job.accessories) ? job.accessories : [];
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
@@ -195,7 +185,6 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
     y = doc.lastAutoTable.finalY + 18;
   }
 
-  // Billing / Charge Summary Box (Right-Aligned)
   if (y + 90 > pageHeight - 70) {
     doc.addPage();
     y = 48;
@@ -229,7 +218,6 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
   doc.setTextColor(...accentBlue);
   doc.text(`LKR ${formatMoney(job.repair_cost)}`, boxX + boxWidth - 14, y + 50, { align: 'right' });
 
-  // Authorization & Customer Sign-Off Lines
   const footerStart = Math.max(y + boxHeight + 45, pageHeight - 95);
   doc.setDrawColor(...slate);
   doc.setLineWidth(0.75);
@@ -242,7 +230,6 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
   doc.text('Authorized Company Representative', margin, footerStart + 14);
   doc.text('Customer / Receiver Signature & Date', pageWidth - margin - 185, footerStart + 14);
 
-  // Subtle Bottom Footer
   doc.setFontSize(7.5);
   doc.setTextColor(148, 163, 184);
   doc.text(
@@ -265,7 +252,6 @@ export function generateSummaryReportPDF(jobs, dateFrom, dateTo, companyName = '
   const slate = [71, 85, 105];
   const dangerRed = [185, 28, 28];
 
-  // Header Strip
   doc.setFillColor(...navy);
   doc.rect(0, 0, pageWidth, 62, 'F');
 

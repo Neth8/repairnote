@@ -18,8 +18,10 @@ export default function JobDetailModal({
 }) {
   if (!job) return null;
 
+  const isTech = roleMode === 'technician';
+
   const [actorName, setActorName] = useState(
-    roleMode === 'technician' ? 'Technician' : (defaultStaffName || '')
+    isTech ? 'Technician' : (defaultStaffName || '')
   );
 
   const [techCheckedItems, setTechCheckedItems] = useState({});
@@ -56,7 +58,7 @@ export default function JobDetailModal({
   const accessories = Array.isArray(job.accessories) ? job.accessories : [];
 
   const getActor = () => {
-    if (roleMode === 'technician') return 'Technician';
+    if (isTech) return 'Technician';
     const name = actorName.trim() || 'Company Staff';
     localStorage.setItem('repairnote_staff_name', name);
     return `${name} (Company)`;
@@ -188,19 +190,26 @@ export default function JobDetailModal({
               <h2 className="text-lg font-bold truncate">{job.brand_model}</h2>
             </div>
             <p className="text-xs text-slate-300 mt-0.5">
-              Customer: <strong className="text-white">{job.customer_name}</strong> • SN: <span className="font-mono">{job.serial_no}</span>
+              SN: <span className="font-mono text-white">{job.serial_no}</span>
+              {!isTech && (
+                <> • Customer: <strong className="text-white">{job.customer_name}</strong></>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => generateJobInvoicePDF(job)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition"
-              title="Download Customer PDF Invoice"
-            >
-              <FileDown className="w-4 h-4" />
-              <span className="hidden sm:inline">PDF Invoice</span>
-            </button>
-            {onRequestDeleteJob && (
+            {/* Invoice PDF is Company-only */}
+            {!isTech && (
+              <button
+                onClick={() => generateJobInvoicePDF(job)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition"
+                title="Download Customer PDF Invoice"
+              >
+                <FileDown className="w-4 h-4" />
+                <span className="hidden sm:inline">PDF Invoice</span>
+              </button>
+            )}
+            {/* Delete Job is Company-only */}
+            {!isTech && onRequestDeleteJob && (
               <button
                 onClick={() => onRequestDeleteJob(job)}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold transition"
@@ -236,7 +245,7 @@ export default function JobDetailModal({
             </div>
           </div>
 
-          {job.has_missing_return_items && (
+          {!isTech && job.has_missing_return_items && (
             <div className="bg-red-50 border-2 border-red-500 rounded-xl p-4 flex items-start gap-3">
               <ShieldAlert className="w-6 h-6 text-red-600 shrink-0 mt-0.5" />
               <div>
@@ -259,7 +268,9 @@ export default function JobDetailModal({
             <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Device & Fault</h3>
               <p><span className="text-slate-500">Category:</span> <strong>{job.device_type}</strong></p>
-              <p><span className="text-slate-500">Logged By:</span> <strong>{job.submitted_by}</strong> on {new Date(job.created_at).toLocaleDateString()}</p>
+              {!isTech && (
+                <p><span className="text-slate-500">Logged By:</span> <strong>{job.submitted_by}</strong> on {new Date(job.created_at).toLocaleDateString()}</p>
+              )}
               <div>
                 <span className="text-slate-500 block text-xs">Reported Issue:</span>
                 <p className="font-medium text-slate-800 bg-amber-50/70 p-2.5 rounded-lg border border-amber-100 mt-1">
@@ -267,7 +278,7 @@ export default function JobDetailModal({
                 </p>
               </div>
               {job.company_notes && (
-                <p className="text-xs text-slate-600"><span className="font-semibold">Company Note:</span> {job.company_notes}</p>
+                <p className="text-xs text-slate-600"><span className="font-semibold">Notes:</span> {job.company_notes}</p>
               )}
             </div>
 
@@ -280,7 +291,7 @@ export default function JobDetailModal({
               ) : (
                 <div className="space-y-2">
                   {accessories.map((acc, idx) => {
-                    const missingReturn = job.status === 'returned_closed' && acc.sent && !acc.company_returned;
+                    const missingReturn = !isTech && job.status === 'returned_closed' && acc.sent && !acc.company_returned;
                     return (
                       <div
                         key={idx}
@@ -295,7 +306,7 @@ export default function JobDetailModal({
                           <span className={`px-2 py-0.5 rounded ${acc.tech_received ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-200 text-slate-600'}`}>
                             {acc.tech_received ? 'Tech Checked' : 'Tech Pending'}
                           </span>
-                          {job.status === 'returned_closed' && (
+                          {!isTech && job.status === 'returned_closed' && (
                             <span className={`px-2 py-0.5 rounded ${acc.company_returned ? 'bg-emerald-100 text-emerald-800' : 'bg-red-600 text-white'}`}>
                               {acc.company_returned ? 'Returned' : 'MISSING'}
                             </span>
@@ -309,26 +320,28 @@ export default function JobDetailModal({
             </div>
           </div>
 
+          {/* 1. Pending -> Tech Accept */}
           {job.status === 'pending' && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
                 <h4 className="text-sm font-bold text-amber-900">Step 1: Waiting for Technician Acceptance</h4>
-                <p className="text-xs text-amber-700">Technician should accept this job before pickup or handover.</p>
+                <p className="text-xs text-amber-700">Accept this job before pickup or handover.</p>
               </div>
               <button
                 onClick={handleTechAccept}
                 disabled={busy}
                 className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold shadow-sm shrink-0"
               >
-                {busy ? 'Updating...' : 'Accept Job (Technician)'}
+                {busy ? 'Updating...' : 'Accept Job'}
               </button>
             </div>
           )}
 
+          {/* 2. Accepted -> Tech Confirms Receipt & Checks Accessories */}
           {job.status === 'accepted' && (
             <form onSubmit={handleTechReceive} className="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-4">
               <div>
-                <h4 className="text-sm font-bold text-blue-900">Step 2: Technician Handover & Parts Check</h4>
+                <h4 className="text-sm font-bold text-blue-900">Step 2: Handover & Parts Check</h4>
                 <p className="text-xs text-blue-700">
                   Tick every accessory you physically received with the device and set a rough return date.
                 </p>
@@ -378,6 +391,7 @@ export default function JobDetailModal({
             </form>
           )}
 
+          {/* 3. Received by Tech -> Edit Rough Date (Requires Note!) OR Mark Repair Done */}
           {job.status === 'received_by_tech' && (
             <div className="space-y-4">
               <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4">
@@ -477,7 +491,8 @@ export default function JobDetailModal({
             </div>
           )}
 
-          {job.status === 'repair_done' && (
+          {/* 4. Repair Done -> Company Receives Back & Verifies Accessories (Company View Only) */}
+          {!isTech && job.status === 'repair_done' && (
             <form onSubmit={handleCompanyVerifyReturn} className="bg-slate-100 border-2 border-slate-300 rounded-xl p-4 space-y-4">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
