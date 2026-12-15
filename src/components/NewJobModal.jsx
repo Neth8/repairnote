@@ -94,7 +94,6 @@ export default function NewJobModal({
           </button>
         </div>
 
-        {/* Native Datalists for Zero-Latency Auto-Suggest */}
         <datalist id="rn-staff-list">
           {(suggestions.staffNames || []).map((name, i) => (
             <option key={i} value={name} />
@@ -209,7 +208,6 @@ export default function NewJobModal({
             />
           </div>
 
-          {/* Master Accessories Checklist */}
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
               Items / Accessories Included With Device (Select all sent)

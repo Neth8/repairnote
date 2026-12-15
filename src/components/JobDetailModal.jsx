@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   X, PackageCheck, Calendar,
-  AlertTriangle, History, FileDown, CheckSquare, Square, Wrench, ShieldAlert
+  AlertTriangle, History, FileDown, CheckSquare, Square, Wrench, ShieldAlert, Trash2
 } from 'lucide-react';
 import StatusBadge from './StatusBadge';
 import { generateJobInvoicePDF } from '../utils/pdfGenerator';
@@ -12,6 +12,7 @@ export default function JobDetailModal({
   loadingHistory,
   onClose,
   onUpdateJob,
+  onRequestDeleteJob,
   roleMode,
   defaultStaffName
 }) {
@@ -21,20 +22,16 @@ export default function JobDetailModal({
     roleMode === 'technician' ? 'Technician' : (defaultStaffName || '')
   );
 
-  // Tech Receive checklist state
   const [techCheckedItems, setTechCheckedItems] = useState({});
   const [initialEstDate, setInitialEstDate] = useState(job.estimated_return_date || '');
 
-  // Edit Estimated Date state
   const [editingDate, setEditingDate] = useState(false);
   const [newEstDate, setNewEstDate] = useState(job.estimated_return_date || '');
   const [dateChangeNote, setDateChangeNote] = useState('');
 
-  // Tech Repair Done state
   const [repairCost, setRepairCost] = useState(job.repair_cost || '');
   const [techDoneNote, setTechDoneNote] = useState(job.tech_notes || '');
 
-  // Company Return Verification state
   const [companyReturnItems, setCompanyReturnItems] = useState({});
   const [companyReturnNote, setCompanyReturnNote] = useState('');
 
@@ -65,7 +62,6 @@ export default function JobDetailModal({
     return `${name} (Company)`;
   };
 
-  // Action 1: Technician Accepts Job
   const handleTechAccept = async () => {
     setBusy(true);
     await onUpdateJob(
@@ -76,7 +72,6 @@ export default function JobDetailModal({
     setBusy(false);
   };
 
-  // Action 2: Technician Marks Received + Verifies Accessories + Optional Rough Date
   const handleTechReceive = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -110,7 +105,6 @@ export default function JobDetailModal({
     setBusy(false);
   };
 
-  // Action 3: Technician Updates Estimated Return Date (Mandatory Note!)
   const handleUpdateEstDate = async (e) => {
     e.preventDefault();
     if (!newEstDate || !dateChangeNote.trim()) return;
@@ -130,7 +124,6 @@ export default function JobDetailModal({
     setBusy(false);
   };
 
-  // Action 4: Technician Completes Repair with Cost & Note
   const handleTechComplete = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -152,7 +145,6 @@ export default function JobDetailModal({
     setBusy(false);
   };
 
-  // Action 5: Company Receives Repaired Device Back & Verifies Accessories
   const handleCompanyVerifyReturn = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -208,6 +200,16 @@ export default function JobDetailModal({
               <FileDown className="w-4 h-4" />
               <span className="hidden sm:inline">PDF Invoice</span>
             </button>
+            {onRequestDeleteJob && (
+              <button
+                onClick={() => onRequestDeleteJob(job)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold transition"
+                title="Delete this job (requires password)"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span className="hidden sm:inline">Delete</span>
+              </button>
+            )}
             <button onClick={onClose} className="text-slate-300 hover:text-white p-1.5 rounded-lg">
               <X className="w-5 h-5" />
             </button>
@@ -216,7 +218,6 @@ export default function JobDetailModal({
 
         {/* Body */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-6">
-          {/* Status & Key Metrics Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
             <StatusBadge status={job.status} hasMissing={job.has_missing_return_items} />
             <div className="flex flex-wrap items-center gap-4 text-xs">
@@ -235,7 +236,6 @@ export default function JobDetailModal({
             </div>
           </div>
 
-          {/* Red Alert Banner if items missing */}
           {job.has_missing_return_items && (
             <div className="bg-red-50 border-2 border-red-500 rounded-xl p-4 flex items-start gap-3">
               <ShieldAlert className="w-6 h-6 text-red-600 shrink-0 mt-0.5" />
@@ -255,7 +255,6 @@ export default function JobDetailModal({
             </div>
           )}
 
-          {/* Device & Issue Details */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Device & Fault</h3>
@@ -272,7 +271,6 @@ export default function JobDetailModal({
               )}
             </div>
 
-            {/* Accessories Status Table */}
             <div className="bg-white border border-slate-200 rounded-xl p-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
                 Accessories Sent With Device ({accessories.length})
@@ -311,7 +309,6 @@ export default function JobDetailModal({
             </div>
           </div>
 
-          {/* 1. Pending -> Tech Accept */}
           {job.status === 'pending' && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
@@ -328,7 +325,6 @@ export default function JobDetailModal({
             </div>
           )}
 
-          {/* 2. Accepted -> Tech Confirms Receipt & Checks Accessories */}
           {job.status === 'accepted' && (
             <form onSubmit={handleTechReceive} className="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-4">
               <div>
@@ -382,7 +378,6 @@ export default function JobDetailModal({
             </form>
           )}
 
-          {/* 3. Received by Tech -> Edit Rough Date (Requires Note!) OR Mark Repair Done */}
           {job.status === 'received_by_tech' && (
             <div className="space-y-4">
               <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4">
@@ -482,7 +477,6 @@ export default function JobDetailModal({
             </div>
           )}
 
-          {/* 4. Repair Done -> Company Receives Back & Verifies Accessories */}
           {job.status === 'repair_done' && (
             <form onSubmit={handleCompanyVerifyReturn} className="bg-slate-100 border-2 border-slate-300 rounded-xl p-4 space-y-4">
               <div>
@@ -556,7 +550,6 @@ export default function JobDetailModal({
             </form>
           )}
 
-          {/* AUDIT TRAIL / FULL HISTORY TIMELINE */}
           <div className="border-t border-slate-200 pt-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mb-3">
               <History className="w-4 h-4" />

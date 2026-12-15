@@ -92,11 +92,13 @@ CREATE POLICY "Allow insert accessories" ON repairnote_accessories FOR INSERT WI
 CREATE POLICY "Allow update accessories" ON repairnote_accessories FOR UPDATE USING (true);
 CREATE POLICY "Allow delete accessories" ON repairnote_accessories FOR DELETE USING (true);
 
--- Repair Jobs: Read/Insert/Update only (No Delete so records cannot be wiped)
+-- Repair Jobs: Full CRUD (Protected in UI with password confirmation)
 CREATE POLICY "Allow read jobs" ON repairnote_jobs FOR SELECT USING (true);
 CREATE POLICY "Allow insert jobs" ON repairnote_jobs FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow update jobs" ON repairnote_jobs FOR UPDATE USING (true);
+CREATE POLICY "Allow delete jobs" ON repairnote_jobs FOR DELETE USING (true);
 
--- History: Append-only immutable audit log
+-- History: Read/Insert/Delete
 CREATE POLICY "Allow read history" ON repairnote_history FOR SELECT USING (true);
 CREATE POLICY "Allow insert history" ON repairnote_history FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow delete history" ON repairnote_history FOR DELETE USING (true);

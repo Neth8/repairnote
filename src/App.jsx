@@ -2,12 +2,13 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Wrench, Plus, Search, Filter, ChevronLeft, ChevronRight,
   FileText, Package, Lock, FileDown, PlusCircle, Power,
-  RefreshCw, Database, Pencil, Trash2, Check, X
+  RefreshCw, Database, Pencil, Trash2, Check, X, RotateCcw
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import StatusBadge from './components/StatusBadge';
 import NewJobModal from './components/NewJobModal';
 import JobDetailModal from './components/JobDetailModal';
+import PasswordConfirmModal from './components/PasswordConfirmModal';
 import { generateJobInvoicePDF, generateSummaryReportPDF } from './utils/pdfGenerator';
 
 const PAGE_SIZE = 12;
@@ -47,10 +48,8 @@ export default function App() {
   const [roleMode, setRoleMode] = useState(() => localStorage.getItem('repairnote_role') || 'company');
   const [staffName] = useState(() => localStorage.getItem('repairnote_staff_name') || '');
 
-  // System Auto-Suggest Memory (persists locally + learns from loaded jobs with zero extra DB queries)
   const [savedMemory, setSavedMemory] = useState(loadSavedMemory);
 
-  // Jobs List & Pagination
   const [jobs, setJobs] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -58,13 +57,21 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [loadingJobs, setLoadingJobs] = useState(false);
 
-  // Modals & Selected Job
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [selectedJob, setSelectedJob] = useState(null);
   const [jobHistory, setJobHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
-  // Master Accessories State (Add, Edit, Toggle Active, Delete)
+  // Password-protected delete / clean system modal state
+  const [passwordModal, setPasswordModal] = useState({
+    isOpen: false,
+    title: '',
+    description: '',
+    confirmLabel: 'Confirm Delete',
+    onConfirm: null,
+  });
+
+  // Master Accessories State
   const [accessoriesMaster, setAccessoriesMaster] = useState([]);
   const [newAccessoryName, setNewAccessoryName] = useState('');
   const [editingAccId, setEditingAccId] = useState(null);
@@ -131,7 +138,6 @@ export default function App() {
     setPage(1);
   };
 
-  // Fetch Master Accessories
   const fetchAccessories = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setAccessoriesMaster([
@@ -149,7 +155,6 @@ export default function App() {
     if (data) setAccessoriesMaster(data);
   }, []);
 
-  // Fetch Paginated Jobs
   const fetchJobs = useCallback(async () => {
     setLoadingJobs(true);
     if (!isSupabaseConfigured) {
@@ -340,7 +345,77 @@ export default function App() {
     }
   };
 
-  // Master Accessories CRUD (Add, Edit, Toggle, Delete)
+  // Request Password-Protected Single Job Delete
+  const requestDeleteSingleJob = (job) => {
+    setPasswordModal({
+      isOpen: true,
+      title: `Delete Job #${job.job_code}?`,
+      description: `This will permanently delete Job #${job.job_code} (${job.brand_model} — ${job.customer_name}) and its history log. Enter the password to proceed.`,
+      confirmLabel: 'Delete Job',
+      danger: true,
+      onConfirm: async () => {
+        if (!isSupabaseConfigured) {
+          setDemoJobs((prev) => prev.filter((j) => j.id !== job.id));
+          setDemoHistory((prev) => {
+            const copy = { ...prev };
+            delete copy[job.id];
+            return copy;
+          });
+          setSelectedJob(null);
+          return;
+        }
+
+        const { error } = await supabase.from('repairnote_jobs').delete().eq('id', job.id);
+        if (error) {
+          throw new Error('Failed to delete job. Make sure DELETE policy is enabled on repairnote_jobs.');
+        }
+        setSelectedJob(null);
+        fetchJobs();
+      },
+    });
+  };
+
+  // Request Password-Protected Clean Full System
+  const requestCleanFullSystem = () => {
+    setPasswordModal({
+      isOpen: true,
+      title: 'Clean Entire RepairNote System?',
+      description:
+        'WARNING: This will permanently wipe ALL repair jobs and ALL activity history logs from the system. Master accessories will remain intact. Enter the password to confirm.',
+      confirmLabel: 'Clean Full System',
+      danger: true,
+      onConfirm: async () => {
+        if (!isSupabaseConfigured) {
+          setDemoJobs([]);
+          setDemoHistory({});
+          setJobs([]);
+          setTotalCount(0);
+          return;
+        }
+
+        const { error: histErr } = await supabase
+          .from('repairnote_history')
+          .delete()
+          .neq('id', '00000000-0000-0000-0000-000000000000');
+
+        const { error: jobErr } = await supabase
+          .from('repairnote_jobs')
+          .delete()
+          .neq('id', '00000000-0000-0000-0000-000000000000');
+
+        if (histErr || jobErr) {
+          throw new Error('Could not clean full system. Check DELETE RLS policies on repairnote_jobs and repairnote_history.');
+        }
+
+        setJobs([]);
+        setTotalCount(0);
+        setReportJobs([]);
+        fetchJobs();
+      },
+    });
+  };
+
+  // Master Accessories CRUD
   const handleAddAccessory = async (e) => {
     e.preventDefault();
     const trimmed = newAccessoryName.trim();
@@ -437,7 +512,6 @@ export default function App() {
     }
   };
 
-  // Load Reports Data
   const fetchReports = useCallback(async () => {
     setLoadingReport(true);
     if (!isSupabaseConfigured) {
@@ -502,7 +576,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Top Navbar */}
       <header className="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
         <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -515,27 +588,39 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
-            <button
-              onClick={() => switchRole('company')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                roleMode === 'company' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Company View
-            </button>
-            <button
-              onClick={() => switchRole('technician')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                roleMode === 'technician' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Technician View
-            </button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
+              <button
+                onClick={() => switchRole('company')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  roleMode === 'company' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Company View
+              </button>
+              <button
+                onClick={() => switchRole('technician')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  roleMode === 'technician' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Technician View
+              </button>
+            </div>
+
+            {roleMode === 'company' && (
+              <button
+                onClick={requestCleanFullSystem}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-600/20 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/40 text-xs font-bold transition"
+                title="Clean full system (requires password)"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Clean System</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Navigation Tabs */}
         <div className="bg-slate-800/80 border-t border-slate-700/70">
           <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 overflow-x-auto">
             <button
@@ -584,7 +669,6 @@ export default function App() {
       )}
 
       <main className="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
-        {/* TAB 1: REPAIR JOBS BOARD */}
         {activeTab === 'jobs' && (
           <div className="space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -707,15 +791,29 @@ export default function App() {
                             {Number(job.repair_cost || 0).toLocaleString()}
                           </td>
                           <td className="py-3.5 px-4 text-right">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openJobDetail(job);
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-sky-600 hover:text-white text-slate-700 text-xs font-bold transition"
-                            >
-                              Open
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openJobDetail(job);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-sky-600 hover:text-white text-slate-700 text-xs font-bold transition"
+                              >
+                                Open
+                              </button>
+                              {roleMode === 'company' && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    requestDeleteSingleJob(job);
+                                  }}
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-red-600 text-slate-600 hover:text-white transition"
+                                  title="Delete job (requires password)"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -749,7 +847,6 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 2: REPORTS & CUSTOMER PDF INVOICES */}
         {activeTab === 'reports' && (
           <div className="space-y-5">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
@@ -860,7 +957,6 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 3: MASTER ITEMS (ADD, EDIT, TOGGLE ACTIVE, DELETE) */}
         {activeTab === 'master' && (
           <div className="max-w-2xl mx-auto space-y-5">
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
@@ -973,7 +1069,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Modals */}
       <NewJobModal
         isOpen={isNewModalOpen}
         onClose={() => setIsNewModalOpen(false)}
@@ -989,8 +1084,19 @@ export default function App() {
         loadingHistory={loadingHistory}
         onClose={() => setSelectedJob(null)}
         onUpdateJob={handleUpdateJob}
+        onRequestDeleteJob={requestDeleteSingleJob}
         roleMode={roleMode}
         defaultStaffName={staffName}
+      />
+
+      <PasswordConfirmModal
+        isOpen={passwordModal.isOpen}
+        onClose={() => setPasswordModal((p) => ({ ...p, isOpen: false }))}
+        onConfirm={passwordModal.onConfirm}
+        title={passwordModal.title}
+        description={passwordModal.description}
+        confirmLabel={passwordModal.confirmLabel}
+        danger={passwordModal.danger}
       />
     </div>
   );
