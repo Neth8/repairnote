@@ -1,0 +1,8 @@
+{
+  "appId": "com.softcreation.repairnote",
+  "appName": "RepairNote",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
