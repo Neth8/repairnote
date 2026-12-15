@@ -6,7 +6,7 @@ export function generateJobInvoicePDF(job, companyName = 'Softcreation Pvt Ltd')
   const pageWidth = doc.internal.pageSize.getWidth();
 
   // Header Banner
-  doc.setFillColor(15, 23, 42); // Slate 900
+  doc.setFillColor(15, 23, 42);
   doc.rect(0, 0, pageWidth, 38, 'F');
 
   doc.setTextColor(255, 255, 255);

@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Wrench, Plus, Search, Filter, ChevronLeft, ChevronRight,
-  FileText, Package, Lock, CheckCircle2, AlertTriangle,
-  FileDown, PlusCircle, Power, RefreshCw, Database
+  FileText, Package, Lock, FileDown, PlusCircle, Power,
+  RefreshCw, Database, Pencil, Trash2, Check, X
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import StatusBadge from './components/StatusBadge';
@@ -13,18 +13,44 @@ import { generateJobInvoicePDF, generateSummaryReportPDF } from './utils/pdfGene
 const PAGE_SIZE = 12;
 const WORKSPACE_PIN = import.meta.env.VITE_WORKSPACE_PIN || '2026';
 
+const SEED_MODELS = [
+  'TSC TE200',
+  'TSC TTP-244 Pro',
+  'Gprinter GP-1924T',
+  'Gprinter GP-1324D',
+  'Gainscha GS-2406T',
+  'Zebra ZD220',
+  'Xprinter XP-420B',
+];
+
+function loadSavedMemory() {
+  try {
+    const raw = localStorage.getItem('repairnote_memory_v1');
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    models: SEED_MODELS,
+    customers: [],
+    deviceTypes: [],
+    staffNames: [],
+  };
+}
+
 export default function App() {
-  // Workspace PIN lock (protects public GitHub Pages URL without user accounts)
   const [unlocked, setUnlocked] = useState(() => localStorage.getItem('repairnote_pin') === WORKSPACE_PIN);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
 
-  // Navigation & Role Mode
-  const [activeTab, setActiveTab] = useState('jobs'); // 'jobs' | 'reports' | 'master'
-  const [roleMode, setRoleMode] = useState(() => localStorage.getItem('repairnote_role') || 'company'); // 'company' | 'technician'
+  const [activeTab, setActiveTab] = useState('jobs');
+  const [roleMode, setRoleMode] = useState(() => localStorage.getItem('repairnote_role') || 'company');
   const [staffName] = useState(() => localStorage.getItem('repairnote_staff_name') || '');
 
-  // Jobs List & Pagination (Token/Egress Efficient: fetches only needed columns & current page)
+  // System Auto-Suggest Memory (persists locally + learns from loaded jobs with zero extra DB queries)
+  const [savedMemory, setSavedMemory] = useState(loadSavedMemory);
+
+  // Jobs List & Pagination
   const [jobs, setJobs] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -38,9 +64,11 @@ export default function App() {
   const [jobHistory, setJobHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
-  // Master Accessories State
+  // Master Accessories State (Add, Edit, Toggle Active, Delete)
   const [accessoriesMaster, setAccessoriesMaster] = useState([]);
   const [newAccessoryName, setNewAccessoryName] = useState('');
+  const [editingAccId, setEditingAccId] = useState(null);
+  const [editingAccName, setEditingAccName] = useState('');
 
   // Reports Tab State
   const [reportFrom, setReportFrom] = useState('');
@@ -49,9 +77,37 @@ export default function App() {
   const [reportJobs, setReportJobs] = useState([]);
   const [loadingReport, setLoadingReport] = useState(false);
 
-  // Demo fallback storage if Supabase env vars are not yet connected
+  // Demo fallback storage
   const [demoJobs, setDemoJobs] = useState([]);
   const [demoHistory, setDemoHistory] = useState({});
+
+  const absorbIntoMemory = useCallback((records) => {
+    if (!Array.isArray(records) || records.length === 0) return;
+    setSavedMemory((prev) => {
+      const models = new Set(prev.models || SEED_MODELS);
+      const customers = new Set(prev.customers || []);
+      const deviceTypes = new Set(prev.deviceTypes || []);
+      const staffNames = new Set(prev.staffNames || []);
+
+      records.forEach((r) => {
+        if (r.brand_model) models.add(r.brand_model.trim());
+        if (r.customer_name) customers.add(r.customer_name.trim());
+        if (r.device_type) deviceTypes.add(r.device_type.trim());
+        if (r.submitted_by) staffNames.add(r.submitted_by.trim());
+      });
+
+      const next = {
+        models: Array.from(models).slice(-100),
+        customers: Array.from(customers).slice(-100),
+        deviceTypes: Array.from(deviceTypes).slice(-50),
+        staffNames: Array.from(staffNames).slice(-30),
+      };
+      localStorage.setItem('repairnote_memory_v1', JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const suggestions = useMemo(() => savedMemory, [savedMemory]);
 
   const handlePinSubmit = (e) => {
     e.preventDefault();
@@ -118,6 +174,7 @@ export default function App() {
       setTotalCount(filtered.length);
       const start = (page - 1) * PAGE_SIZE;
       setJobs(filtered.slice(start, start + PAGE_SIZE));
+      absorbIntoMemory(demoJobs);
       setLoadingJobs(false);
       return;
     }
@@ -156,9 +213,10 @@ export default function App() {
     if (!error && data) {
       setJobs(data);
       setTotalCount(count || 0);
+      absorbIntoMemory(data);
     }
     setLoadingJobs(false);
-  }, [page, statusFilter, searchQuery, demoJobs]);
+  }, [page, statusFilter, searchQuery, demoJobs, absorbIntoMemory]);
 
   useEffect(() => {
     if (unlocked) {
@@ -172,7 +230,6 @@ export default function App() {
     }
   }, [unlocked, activeTab, fetchJobs]);
 
-  // Open Job Detail & Lazy-Load History (saves DB reads until clicked)
   const openJobDetail = async (job) => {
     setSelectedJob(job);
     setLoadingHistory(true);
@@ -193,8 +250,9 @@ export default function App() {
     setLoadingHistory(false);
   };
 
-  // Create New Job
   const handleCreateJob = async (payload) => {
+    absorbIntoMemory([payload]);
+
     if (!isSupabaseConfigured) {
       const newId = crypto.randomUUID();
       const newJob = {
@@ -243,7 +301,6 @@ export default function App() {
     }
   };
 
-  // Update Job Workflow & Append History
   const handleUpdateJob = async (jobId, updates, historyLog) => {
     if (!isSupabaseConfigured) {
       setDemoJobs((prev) =>
@@ -283,15 +340,16 @@ export default function App() {
     }
   };
 
-  // Master Accessories Actions
+  // Master Accessories CRUD (Add, Edit, Toggle, Delete)
   const handleAddAccessory = async (e) => {
     e.preventDefault();
-    if (!newAccessoryName.trim()) return;
+    const trimmed = newAccessoryName.trim();
+    if (!trimmed) return;
 
     if (!isSupabaseConfigured) {
       setAccessoriesMaster((prev) => [
         ...prev,
-        { id: crypto.randomUUID(), name: newAccessoryName.trim(), is_active: true },
+        { id: crypto.randomUUID(), name: trimmed, is_active: true },
       ]);
       setNewAccessoryName('');
       return;
@@ -299,13 +357,43 @@ export default function App() {
 
     const { data, error } = await supabase
       .from('repairnote_accessories')
-      .insert([{ name: newAccessoryName.trim(), is_active: true }])
+      .insert([{ name: trimmed, is_active: true }])
       .select()
       .single();
 
     if (!error && data) {
-      setAccessoriesMaster((prev) => [...prev, data]);
+      setAccessoriesMaster((prev) => [...prev, data].sort((a, b) => a.name.localeCompare(b.name)));
       setNewAccessoryName('');
+    }
+  };
+
+  const startEditAccessory = (acc) => {
+    setEditingAccId(acc.id);
+    setEditingAccName(acc.name);
+  };
+
+  const saveEditAccessory = async (id) => {
+    const trimmed = editingAccName.trim();
+    if (!trimmed) return;
+
+    if (!isSupabaseConfigured) {
+      setAccessoriesMaster((prev) =>
+        prev.map((a) => (a.id === id ? { ...a, name: trimmed } : a))
+      );
+      setEditingAccId(null);
+      return;
+    }
+
+    const { error } = await supabase
+      .from('repairnote_accessories')
+      .update({ name: trimmed })
+      .eq('id', id);
+
+    if (!error) {
+      setAccessoriesMaster((prev) =>
+        prev.map((a) => (a.id === id ? { ...a, name: trimmed } : a))
+      );
+      setEditingAccId(null);
     }
   };
 
@@ -326,6 +414,26 @@ export default function App() {
       setAccessoriesMaster((prev) =>
         prev.map((a) => (a.id === acc.id ? { ...a, is_active: !a.is_active } : a))
       );
+    }
+  };
+
+  const deleteAccessory = async (acc) => {
+    if (!window.confirm(`Delete "${acc.name}" from Master Items?`)) return;
+
+    if (!isSupabaseConfigured) {
+      setAccessoriesMaster((prev) => prev.filter((a) => a.id !== acc.id));
+      return;
+    }
+
+    const { error } = await supabase
+      .from('repairnote_accessories')
+      .delete()
+      .eq('id', acc.id);
+
+    if (!error) {
+      setAccessoriesMaster((prev) => prev.filter((a) => a.id !== acc.id));
+    } else {
+      alert('Could not delete item. Please make sure the DELETE policy is enabled on repairnote_accessories in Supabase.');
     }
   };
 
@@ -359,7 +467,6 @@ export default function App() {
     }
   }, [unlocked, activeTab, fetchReports]);
 
-  // PIN Lock Screen
   if (!unlocked) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
@@ -408,7 +515,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Role Mode Switcher (No login needed, easy switch for iPhone/iPad Technician vs Office) */}
           <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
             <button
               onClick={() => switchRole('company')}
@@ -468,7 +574,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Supabase Demo Notice if .env not configured */}
       {!isSupabaseConfigured && (
         <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-center gap-2">
           <Database className="w-4 h-4 text-amber-600 shrink-0" />
@@ -478,14 +583,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content */}
       <main className="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
-        {/* =================================================================== */}
-        {/* TAB 1: REPAIR JOBS BOARD                                            */}
-        {/* =================================================================== */}
+        {/* TAB 1: REPAIR JOBS BOARD */}
         {activeTab === 'jobs' && (
           <div className="space-y-4">
-            {/* Top Action & Filter Bar */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex flex-1 items-center gap-2">
                 <div className="relative flex-1 max-w-md">
@@ -521,7 +622,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Status Filter Pills */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
               <Filter className="w-4 h-4 text-slate-400 shrink-0" />
               {[
@@ -553,7 +653,6 @@ export default function App() {
               ))}
             </div>
 
-            {/* Jobs List / Table */}
             {loadingJobs ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-sm text-slate-500">
                 Loading repair records...
@@ -624,7 +723,6 @@ export default function App() {
                   </table>
                 </div>
 
-                {/* Pagination Footer */}
                 <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
                   <span>
                     Showing <strong>{jobs.length}</strong> of <strong>{totalCount}</strong> records (Page {page} of {totalPages})
@@ -651,9 +749,7 @@ export default function App() {
           </div>
         )}
 
-        {/* =================================================================== */}
-        {/* TAB 2: REPORTS & CUSTOMER PDF INVOICES                              */}
-        {/* =================================================================== */}
+        {/* TAB 2: REPORTS & CUSTOMER PDF INVOICES */}
         {activeTab === 'reports' && (
           <div className="space-y-5">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
@@ -695,11 +791,17 @@ export default function App() {
                   <label className="block text-xs font-bold text-slate-600 mb-1">Customer Filter</label>
                   <input
                     type="text"
+                    list="rn-report-customers"
                     placeholder="Type customer name..."
                     value={reportCustomer}
                     onChange={(e) => setReportCustomer(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                   />
+                  <datalist id="rn-report-customers">
+                    {(suggestions.customers || []).map((c, idx) => (
+                      <option key={idx} value={c} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
             </div>
@@ -758,16 +860,14 @@ export default function App() {
           </div>
         )}
 
-        {/* =================================================================== */}
-        {/* TAB 3: MASTER ITEMS (ACCESSORIES SENT WITH DEVICES)                 */}
-        {/* =================================================================== */}
+        {/* TAB 3: MASTER ITEMS (ADD, EDIT, TOGGLE ACTIVE, DELETE) */}
         {activeTab === 'master' && (
           <div className="max-w-2xl mx-auto space-y-5">
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
               <div>
                 <h2 className="text-base font-bold text-slate-900">Master Accessories & Parts List</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Add standard items here (e.g., Power Adapter, USB Cable, Ribbon Spindle) so staff can tick them quickly when logging a repair.
+                  Add, edit, disable, or delete standard accessories sent with devices.
                 </p>
               </div>
 
@@ -782,7 +882,7 @@ export default function App() {
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold shrink-0"
                 >
                   <PlusCircle className="w-4 h-4" />
                   Add Item
@@ -790,24 +890,83 @@ export default function App() {
               </form>
 
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                {accessoriesMaster.map((acc) => (
-                  <div key={acc.id} className="flex items-center justify-between px-4 py-3 bg-white hover:bg-slate-50">
-                    <span className={`text-sm font-medium ${acc.is_active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>
-                      {acc.name}
-                    </span>
-                    <button
-                      onClick={() => toggleAccessoryActive(acc)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${
-                        acc.is_active
-                          ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                          : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                      }`}
-                    >
-                      <Power className="w-3.5 h-3.5" />
-                      {acc.is_active ? 'Active' : 'Disabled'}
-                    </button>
-                  </div>
-                ))}
+                {accessoriesMaster.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-slate-500">No master items added yet.</p>
+                ) : (
+                  accessoriesMaster.map((acc) => {
+                    const isEditing = editingAccId === acc.id;
+                    return (
+                      <div key={acc.id} className="flex items-center justify-between gap-2 px-4 py-3 bg-white hover:bg-slate-50">
+                        {isEditing ? (
+                          <div className="flex-1 flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={editingAccName}
+                              onChange={(e) => setEditingAccName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') saveEditAccessory(acc.id);
+                                if (e.key === 'Escape') setEditingAccId(null);
+                              }}
+                              autoFocus
+                              className="flex-1 px-3 py-1.5 rounded-lg border border-sky-400 text-sm focus:outline-none"
+                            />
+                            <button
+                              onClick={() => saveEditAccessory(acc.id)}
+                              className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                              title="Save"
+                            >
+                              <Check className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => setEditingAccId(null)}
+                              className="p-1.5 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300"
+                              title="Cancel"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <span className={`text-sm font-medium truncate ${acc.is_active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>
+                              {acc.name}
+                            </span>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                onClick={() => toggleAccessoryActive(acc)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold ${
+                                  acc.is_active
+                                    ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                    : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                                }`}
+                                title={acc.is_active ? 'Disable item' : 'Enable item'}
+                              >
+                                <Power className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">{acc.is_active ? 'Active' : 'Disabled'}</span>
+                              </button>
+
+                              <button
+                                onClick={() => startEditAccessory(acc)}
+                                className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-700"
+                                title="Edit item name"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+
+                              <button
+                                onClick={() => deleteAccessory(acc)}
+                                className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-red-100 hover:text-red-700"
+                                title="Delete item"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
@@ -821,6 +980,7 @@ export default function App() {
         accessoriesMaster={accessoriesMaster}
         onSubmitJob={handleCreateJob}
         defaultStaffName={staffName}
+        suggestions={suggestions}
       />
 
       <JobDetailModal

@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- REPAIRNOTE DATABASE SCHEMA (Prefixed with repairnote_ for shared DB safety)
--- Run this entire script in your Supabase SQL Editor
+-- Run this script in your Supabase SQL Editor
 -- ==============================================================================
 
 -- 1. Master Accessories Table
@@ -80,23 +80,23 @@ BEFORE UPDATE ON repairnote_jobs
 FOR EACH ROW EXECUTE FUNCTION update_repairnote_timestamp();
 
 -- ==============================================================================
--- ROW LEVEL SECURITY (RLS) - Public Repo Protection without Login
--- Prevents DELETE operations & checks optional workspace header 'x-workspace-pin'
+-- ROW LEVEL SECURITY (RLS)
 -- ==============================================================================
 ALTER TABLE repairnote_accessories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE repairnote_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE repairnote_history ENABLE ROW LEVEL SECURITY;
 
--- Allow Read/Insert/Update on accessories (No Delete)
+-- Master Accessories: Full CRUD
 CREATE POLICY "Allow read accessories" ON repairnote_accessories FOR SELECT USING (true);
 CREATE POLICY "Allow insert accessories" ON repairnote_accessories FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow update accessories" ON repairnote_accessories FOR UPDATE USING (true);
+CREATE POLICY "Allow delete accessories" ON repairnote_accessories FOR DELETE USING (true);
 
--- Allow Read/Insert/Update on jobs (No Delete so records cannot be wiped)
+-- Repair Jobs: Read/Insert/Update only (No Delete so records cannot be wiped)
 CREATE POLICY "Allow read jobs" ON repairnote_jobs FOR SELECT USING (true);
 CREATE POLICY "Allow insert jobs" ON repairnote_jobs FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow update jobs" ON repairnote_jobs FOR UPDATE USING (true);
 
--- Allow Read/Insert on history (Append-only immutable audit log!)
+-- History: Append-only immutable audit log
 CREATE POLICY "Allow read history" ON repairnote_history FOR SELECT USING (true);
 CREATE POLICY "Allow insert history" ON repairnote_history FOR INSERT WITH CHECK (true);

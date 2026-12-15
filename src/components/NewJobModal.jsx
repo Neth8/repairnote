@@ -1,13 +1,26 @@
 import React, { useState } from 'react';
-import { X, PlusCircle, CheckSquare, Square, Printer, Laptop, Smartphone, Cpu } from 'lucide-react';
+import { X, PlusCircle, CheckSquare, Square, Sparkles } from 'lucide-react';
 
-const DEVICE_TYPES = ['Label Printer', 'Thermal POS Printer', 'Barcode Scanner', 'Laptop / PC', 'Mobile / PDA', 'Other Device'];
+const DEFAULT_DEVICE_TYPES = [
+  'Label Printer',
+  'Thermal POS Printer',
+  'Barcode Scanner',
+  'Laptop / PC',
+  'Mobile / PDA',
+  'Weighing Scale',
+];
 
-export default function NewJobModal({ isOpen, onClose, accessoriesMaster, onSubmitJob, defaultStaffName }) {
+export default function NewJobModal({
+  isOpen,
+  onClose,
+  accessoriesMaster,
+  onSubmitJob,
+  defaultStaffName,
+  suggestions = { models: [], customers: [], deviceTypes: [], staffNames: [] },
+}) {
   const [submittedBy, setSubmittedBy] = useState(defaultStaffName || '');
   const [customerName, setCustomerName] = useState('');
   const [deviceType, setDeviceType] = useState('Label Printer');
-  const [customDeviceType, setCustomDeviceType] = useState('');
   const [brandModel, setBrandModel] = useState('');
   const [serialNo, setSerialNo] = useState('');
   const [reportedIssue, setReportedIssue] = useState('');
@@ -17,6 +30,8 @@ export default function NewJobModal({ isOpen, onClose, accessoriesMaster, onSubm
 
   if (!isOpen) return null;
 
+  const allDeviceTypes = Array.from(new Set([...DEFAULT_DEVICE_TYPES, ...(suggestions.deviceTypes || [])]));
+
   const toggleAccessory = (name) => {
     setSelectedAccessories((prev) =>
       prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]
@@ -25,16 +40,12 @@ export default function NewJobModal({ isOpen, onClose, accessoriesMaster, onSubm
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!submittedBy.trim() || !customerName.trim() || !brandModel.trim() || !serialNo.trim() || !reportedIssue.trim()) {
+    if (!submittedBy.trim() || !customerName.trim() || !deviceType.trim() || !brandModel.trim() || !serialNo.trim() || !reportedIssue.trim()) {
       return;
     }
 
     setSubmitting(true);
     localStorage.setItem('repairnote_staff_name', submittedBy.trim());
-
-    const finalDeviceType = deviceType === 'Other Device' && customDeviceType.trim()
-      ? customDeviceType.trim()
-      : deviceType;
 
     const accessoriesPayload = selectedAccessories.map((name) => ({
       name,
@@ -46,7 +57,7 @@ export default function NewJobModal({ isOpen, onClose, accessoriesMaster, onSubm
     await onSubmitJob({
       submitted_by: submittedBy.trim(),
       customer_name: customerName.trim(),
-      device_type: finalDeviceType,
+      device_type: deviceType.trim(),
       brand_model: brandModel.trim(),
       serial_no: serialNo.trim(),
       reported_issue: reportedIssue.trim(),
@@ -70,12 +81,40 @@ export default function NewJobModal({ isOpen, onClose, accessoriesMaster, onSubm
         <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <PlusCircle className="w-5 h-5 text-sky-400" />
-            <h2 className="text-lg font-bold">Send Device to Technician</h2>
+            <div>
+              <h2 className="text-lg font-bold leading-tight">Send Device to Technician</h2>
+              <p className="text-[11px] text-slate-400 flex items-center gap-1">
+                <Sparkles className="w-3 h-3 text-sky-400" />
+                Smart auto-suggest enabled for models, customers & categories
+              </p>
+            </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white p-1 rounded-lg">
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Native Datalists for Zero-Latency Auto-Suggest */}
+        <datalist id="rn-staff-list">
+          {(suggestions.staffNames || []).map((name, i) => (
+            <option key={i} value={name} />
+          ))}
+        </datalist>
+        <datalist id="rn-customer-list">
+          {(suggestions.customers || []).map((cust, i) => (
+            <option key={i} value={cust} />
+          ))}
+        </datalist>
+        <datalist id="rn-devicetype-list">
+          {allDeviceTypes.map((dt, i) => (
+            <option key={i} value={dt} />
+          ))}
+        </datalist>
+        <datalist id="rn-model-list">
+          {(suggestions.models || []).map((m, i) => (
+            <option key={i} value={m} />
+          ))}
+        </datalist>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -85,8 +124,9 @@ export default function NewJobModal({ isOpen, onClose, accessoriesMaster, onSubm
               </label>
               <input
                 type="text"
+                list="rn-staff-list"
                 required
-                placeholder="e.g. Neha"
+                placeholder="Type or select staff name..."
                 value={submittedBy}
                 onChange={(e) => setSubmittedBy(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none text-sm"
@@ -99,8 +139,9 @@ export default function NewJobModal({ isOpen, onClose, accessoriesMaster, onSubm
               </label>
               <input
                 type="text"
+                list="rn-customer-list"
                 required
-                placeholder="e.g. Supan Enterprises"
+                placeholder="Type or pick customer..."
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none text-sm"
@@ -113,39 +154,24 @@ export default function NewJobModal({ isOpen, onClose, accessoriesMaster, onSubm
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
                 Device Category *
               </label>
-              <select
+              <input
+                type="text"
+                list="rn-devicetype-list"
+                required
+                placeholder="Select or type category..."
                 value={deviceType}
                 onChange={(e) => setDeviceType(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-sky-500 outline-none text-sm"
-              >
-                {DEVICE_TYPES.map((dt) => (
-                  <option key={dt} value={dt}>{dt}</option>
-                ))}
-              </select>
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-sky-500 outline-none text-sm"
+              />
             </div>
 
-            {deviceType === 'Other Device' && (
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
-                  Specify Device Type *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Weighing Scale"
-                  value={customDeviceType}
-                  onChange={(e) => setCustomDeviceType(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-sky-500 outline-none text-sm"
-                />
-              </div>
-            )}
-
-            <div className={deviceType === 'Other Device' ? '' : 'sm:col-span-1'}>
+            <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">
                 Brand & Model *
               </label>
               <input
                 type="text"
+                list="rn-model-list"
                 required
                 placeholder="e.g. TSC TE200"
                 value={brandModel}

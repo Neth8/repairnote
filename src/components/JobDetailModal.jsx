@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
-  X, CheckCircle2, PackageCheck, Calendar, DollarSign,
+  X, PackageCheck, Calendar,
   AlertTriangle, History, FileDown, CheckSquare, Square, Wrench, ShieldAlert
 } from 'lucide-react';
 import StatusBadge from './StatusBadge';
@@ -12,7 +12,7 @@ export default function JobDetailModal({
   loadingHistory,
   onClose,
   onUpdateJob,
-  roleMode, // 'company' or 'technician'
+  roleMode,
   defaultStaffName
 }) {
   if (!job) return null;
@@ -311,10 +311,6 @@ export default function JobDetailModal({
             </div>
           </div>
 
-          {/* ===================================================================== */}
-          {/* WORKFLOW ACTION PANELS                                                */}
-          {/* ===================================================================== */}
-
           {/* 1. Pending -> Tech Accept */}
           {job.status === 'pending' && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -389,7 +385,6 @@ export default function JobDetailModal({
           {/* 3. Received by Tech -> Edit Rough Date (Requires Note!) OR Mark Repair Done */}
           {job.status === 'received_by_tech' && (
             <div className="space-y-4">
-              {/* Update Rough Date Box */}
               <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -443,7 +438,6 @@ export default function JobDetailModal({
                 )}
               </div>
 
-              {/* Complete Repair Form */}
               <form onSubmit={handleTechComplete} className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <Wrench className="w-4 h-4 text-emerald-700" />
@@ -562,9 +556,7 @@ export default function JobDetailModal({
             </form>
           )}
 
-          {/* ===================================================================== */}
-          {/* AUDIT TRAIL / FULL HISTORY TIMELINE (Visible to everyone)             */}
-          {/* ===================================================================== */}
+          {/* AUDIT TRAIL / FULL HISTORY TIMELINE */}
           <div className="border-t border-slate-200 pt-4">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mb-3">
               <History className="w-4 h-4" />
