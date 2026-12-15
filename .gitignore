@@ -7,3 +7,6 @@ android/.gradle
 android/app/build
 android/local.properties
 .DS_Store
+
+.env
+.env.example
