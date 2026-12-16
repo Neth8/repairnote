@@ -432,13 +432,24 @@ export default function App() {
             delete copy[job.id];
             return copy;
           });
+          setJobs((prev) => prev.filter((j) => j.id !== job.id));
+          setNotifJobs((prev) => prev.filter((j) => j.id !== job.id));
+          setTotalCount((prev) => Math.max(0, prev - 1));
+          setNotifTotalCount((prev) => Math.max(0, prev - 1));
+          setReportJobs((prev) => prev.filter((j) => j.id !== job.id));
           setSelectedJob(null);
           return;
         }
 
-        const { error } = await supabase.from('repairnote_jobs').delete().eq('id', job.id);
+        const { error, count } = await supabase
+          .from('repairnote_jobs')
+          .delete({ count: 'exact' })
+          .eq('id', job.id);
         if (error) {
           throw new Error('Failed to delete job. Make sure DELETE policy is enabled on repairnote_jobs.');
+        }
+        if (count === 0) {
+          throw new Error('Job could not be deleted. Make sure DELETE policy is enabled on repairnote_jobs.');
         }
         setSelectedJob(null);
         fetchJobs({ silent: true });
@@ -463,18 +474,20 @@ export default function App() {
           setTotalCount(0);
           setNotifJobs([]);
           setNotifTotalCount(0);
+          setNotifPage(1);
+          setReportJobs([]);
           return;
         }
 
         const { error: histErr } = await supabase
           .from('repairnote_history')
-          .delete()
-          .neq('id', '00000000-0000-0000-0000-000000000000');
+          .delete({ count: 'exact' })
+          .not('id', 'is', null);
 
         const { error: jobErr } = await supabase
           .from('repairnote_jobs')
-          .delete()
-          .neq('id', '00000000-0000-0000-0000-000000000000');
+          .delete({ count: 'exact' })
+          .not('id', 'is', null);
 
         if (histErr || jobErr) {
           throw new Error('Could not clean full system. Check DELETE RLS policies on repairnote_jobs and repairnote_history.');
@@ -575,12 +588,12 @@ export default function App() {
       return;
     }
 
-    const { error } = await supabase
+    const { error, count } = await supabase
       .from('repairnote_accessories')
-      .delete()
+      .delete({ count: 'exact' })
       .eq('id', acc.id);
 
-    if (!error) {
+    if (!error && count !== 0) {
       setAccessoriesMaster((prev) => prev.filter((a) => a.id !== acc.id));
     } else {
       alert('Could not delete item. Please make sure the DELETE policy is enabled on repairnote_accessories in Supabase.');

@@ -87,18 +87,29 @@ ALTER TABLE repairnote_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE repairnote_history ENABLE ROW LEVEL SECURITY;
 
 -- Master Accessories: Full CRUD
+DROP POLICY IF EXISTS "Allow read accessories" ON repairnote_accessories;
+DROP POLICY IF EXISTS "Allow insert accessories" ON repairnote_accessories;
+DROP POLICY IF EXISTS "Allow update accessories" ON repairnote_accessories;
+DROP POLICY IF EXISTS "Allow delete accessories" ON repairnote_accessories;
 CREATE POLICY "Allow read accessories" ON repairnote_accessories FOR SELECT USING (true);
 CREATE POLICY "Allow insert accessories" ON repairnote_accessories FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow update accessories" ON repairnote_accessories FOR UPDATE USING (true);
 CREATE POLICY "Allow delete accessories" ON repairnote_accessories FOR DELETE USING (true);
 
 -- Repair Jobs: Full CRUD (Protected in UI with password confirmation)
+DROP POLICY IF EXISTS "Allow read jobs" ON repairnote_jobs;
+DROP POLICY IF EXISTS "Allow insert jobs" ON repairnote_jobs;
+DROP POLICY IF EXISTS "Allow update jobs" ON repairnote_jobs;
+DROP POLICY IF EXISTS "Allow delete jobs" ON repairnote_jobs;
 CREATE POLICY "Allow read jobs" ON repairnote_jobs FOR SELECT USING (true);
 CREATE POLICY "Allow insert jobs" ON repairnote_jobs FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow update jobs" ON repairnote_jobs FOR UPDATE USING (true);
 CREATE POLICY "Allow delete jobs" ON repairnote_jobs FOR DELETE USING (true);
 
 -- History: Read/Insert/Delete
+DROP POLICY IF EXISTS "Allow read history" ON repairnote_history;
+DROP POLICY IF EXISTS "Allow insert history" ON repairnote_history;
+DROP POLICY IF EXISTS "Allow delete history" ON repairnote_history;
 CREATE POLICY "Allow read history" ON repairnote_history FOR SELECT USING (true);
 CREATE POLICY "Allow insert history" ON repairnote_history FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow delete history" ON repairnote_history FOR DELETE USING (true);
